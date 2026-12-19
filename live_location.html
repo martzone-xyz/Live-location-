@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Live Location Share</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#07111f;--card:#0f1d33;--line:#1f3250;--ink:#eaf1fb;--soft:#93a6c3;--green:#27d17f;--blue:#3b82f6;--red:#ef4444;--amber:#f5a524}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+body{min-height:100vh;padding:max(18px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
+.wrap{max-width:520px;margin:0 auto}
+h1{font-size:22px;margin:6px 0 4px;letter-spacing:.2px}
+.sub{color:var(--soft);font-size:14px;margin:0 0 18px;line-height:1.5}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:14px}
+.card h2{margin:0 0 6px;font-size:17px}
+.card p{margin:0 0 14px;color:var(--soft);font-size:14px;line-height:1.5}
+button,.btn{font:inherit;font-weight:700;border:0;border-radius:12px;padding:13px 16px;cursor:pointer;color:#fff;background:var(--blue);width:100%;text-align:center;text-decoration:none;display:block}
+button.green{background:var(--green);color:#04170d}
+button.red{background:var(--red)}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+button:disabled{opacity:.55;cursor:default}
+.row{display:flex;gap:10px}.row>*{flex:1}
+input{font:inherit;width:100%;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:#0a1628;color:var(--ink);letter-spacing:2px;text-transform:uppercase;margin-bottom:10px}
+.hide{display:none!important}
+.pill{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;padding:6px 12px;border-radius:99px;background:#13253f}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--soft)}
+.live .dot{background:var(--green);box-shadow:0 0 0 0 rgba(39,209,127,.7);animation:pulse 1.6s infinite}
+.stale .dot{background:var(--amber)}.off .dot{background:var(--red)}
+@keyframes pulse{70%{box-shadow:0 0 0 10px rgba(39,209,127,0)}100%{box-shadow:0 0 0 0 rgba(39,209,127,0)}}
+.coords{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.coord{background:#0a1628;border:1px solid var(--line);border-radius:14px;padding:12px}
+.coord small{display:block;color:var(--soft);font-size:12px;margin-bottom:4px}
+.coord b{font-size:19px;font-variant-numeric:tabular-nums;word-break:break-all}
+.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.meta div{background:#0a1628;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.meta small{display:block;color:var(--soft);font-size:11px}.meta b{font-size:14px}
+#map{height:260px;border-radius:14px;margin:12px 0;border:1px solid var(--line)}
+.code{font-size:28px;font-weight:800;letter-spacing:5px;text-align:center;background:#0a1628;border:1px dashed var(--green);border-radius:14px;padding:14px;margin:10px 0;color:var(--green);user-select:all}
+.note{color:var(--soft);font-size:12.5px;line-height:1.5;margin-top:10px}
+.err{color:#ffb4b4;font-size:13.5px;margin:8px 0;line-height:1.45}
+a.back{color:var(--soft);font-size:14px;text-decoration:none;display:inline-block;margin-bottom:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HOME -->
+  <section id="home">
+    <h1>Live Location Share</h1>
+    <p class="sub">Share where you are in real time, or watch someone else's live latitude and longitude. No sign-up.</p>
+    <div class="card">
+      <h2>Share my location</h2>
+      <p>You get a private code. Anyone with the code can watch your live position until you press Stop.</p>
+      <button class="green" id="goShare">Share my location</button>
+    </div>
+    <div class="card">
+      <h2>Track a location</h2>
+      <p>Enter the code the other person gave you.</p>
+      <input id="codeIn" maxlength="12" placeholder="CODE" autocomplete="off" autocapitalize="characters">
+      <button id="goTrack">Track</button>
+      <div class="err hide" id="homeErr"></div>
+    </div>
+  </section>
+
+  <!-- SHARE -->
+  <section id="share" class="hide">
+    <a class="back" href="#" id="backS">&larr; Back</a>
+    <h1>Sharing my location</h1>
+    <div class="card">
+      <span class="pill off" id="sPill"><i class="dot"></i><span id="sState">Not sharing</span></span>
+      <div id="sIntro">
+        <p style="margin-top:14px">Your browser will ask for permission to use your location. Sharing starts only when you press the button.</p>
+        <button class="green" id="startBtn">Start sharing</button>
+      </div>
+      <div id="sLive" class="hide">
+        <div class="code" id="myCode">------</div>
+        <div class="row"><button class="ghost" id="copyCode">Copy code</button><button class="ghost" id="copyLink">Copy link</button></div>
+        <div class="coords">
+          <div class="coord"><small>Latitude</small><b id="sLat">-</b></div>
+          <div class="coord"><small>Longitude</small><b id="sLng">-</b></div>
+        </div>
+        <div class="meta"><div><small>Accuracy</small><b id="sAcc">-</b></div><div><small>Speed</small><b id="sSpd">-</b></div><div><small>Sent</small><b id="sSent">-</b></div></div>
+        <button class="red" id="stopBtn">Stop sharing</button>
+        <p class="note">Keep this page open while sharing. Press Stop when you are done.</p>
+      </div>
+      <div class="err hide" id="sErr"></div>
+    </div>
+  </section>
+
+  <!-- TRACK -->
+  <section id="track" class="hide">
+    <a class="back" href="#" id="backT">&larr; Back</a>
+    <h1>Live location</h1>
+    <div class="card">
+      <span class="pill" id="tPill"><i class="dot"></i><span id="tState">Connecting...</span></span>
+      <div class="coords">
+        <div class="coord"><small>Latitude</small><b id="tLat">-</b></div>
+        <div class="coord"><small>Longitude</small><b id="tLng">-</b></div>
+      </div>
+      <div class="meta"><div><small>Accuracy</small><b id="tAcc">-</b></div><div><small>Speed</small><b id="tSpd">-</b></div><div><small>Updated</small><b id="tAge">-</b></div></div>
+      <div id="map"></div>
+      <div class="row"><button class="ghost" id="copyCoords">Copy coordinates</button><a class="btn ghost" id="gmap" target="_blank" rel="noopener">Open in Maps</a></div>
+      <div class="err hide" id="tErr"></div>
+    </div>
+  </section>
+
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+(function(){
+  'use strict';
+
+  /* ====== STEP 1: Firebase Console theke tomar config ekhane boshao ====== */
+  var firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+    databaseURL: "https://YOUR_PROJECT_ID-default-rtdb.firebaseio.com",
+    projectId: "YOUR_PROJECT_ID",
+    appId: "YOUR_APP_ID"
+  };
+  /* ====================================================================== */
+
+  var ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  var NODE = 'shares/';
+  function $(id){ return document.getElementById(id); }
+  function show(id){ ['home','share','track'].forEach(function(s){ $(s).classList.toggle('hide', s !== id); }); }
+  function newCode(){
+    var a = new Uint8Array(10); (window.crypto || window.msCrypto).getRandomValues(a);
+    return Array.prototype.map.call(a, function(n){ return ALPHA[n % 32]; }).join('');
+  }
+  function cleanCode(v){ return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+  function copy(text, btn){
+    function ok(){ var o = btn.textContent; btn.textContent = 'Copied'; setTimeout(function(){ btn.textContent = o; }, 1200); }
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(ok, function(){ prompt('Copy this:', text); }); }
+    else { prompt('Copy this:', text); }
+  }
+
+  /* ---------------- Firebase init ---------------- */
+  var configured = firebaseConfig.apiKey.indexOf('YOUR_') !== 0 && typeof firebase !== 'undefined';
+  var db = null, auth = null, serverOffset = 0;
+  if(configured){
+    try{
+      firebase.initializeApp(firebaseConfig);
+      db = firebase.database(); auth = firebase.auth();
+      db.ref('.info/serverTimeOffset').on('value', function(s){ serverOffset = s.val() || 0; });
+    }catch(e){ configured = false; }
+  }
+  function nowSrv(){ return Date.now() + serverOffset; }
+  function ensureAuth(){
+    if(auth.currentUser) return Promise.resolve(auth.currentUser);
+    return auth.signInAnonymously().then(function(r){ return r.user; });
+  }
+  function needConfig(setErr){
+    if(!configured){ setErr('Firebase config ba SDK load hoyni. Code er upore firebaseConfig e tomar Firebase details boshao.'); return true; }
+    return false;
+  }
+
+  /* ---------------- SHARE ---------------- */
+  var S = {uid:null, code:'', ref:null, watch:null, last:null, lastPub:0, wake:null};
+  function sState(cls, text){ $('sPill').className = 'pill ' + cls; $('sState').textContent = text; }
+  function sErr(m){ var e = $('sErr'); e.textContent = m || ''; e.classList.toggle('hide', !m); }
+  function startShare(){
+    sErr('');
+    if(needConfig(sErr)) return;
+    if(!navigator.geolocation){ sErr('This browser cannot read your location.'); return; }
+    if(!window.isSecureContext){ sErr('Location only works on a secure (https) page. Open this site with https://'); return; }
+    $('startBtn').disabled = true; sState('stale', 'Waiting for permission...');
+    navigator.geolocation.getCurrentPosition(function(){ connectShare(); }, function(err){
+      $('startBtn').disabled = false; sState('off', 'Not sharing');
+      sErr(err.code === 1 ? 'Location permission was denied. Allow location for this site and try again.' : 'Could not get your location. Turn on GPS and try again.');
+    }, {enableHighAccuracy:true, timeout:20000});
+  }
+  function connectShare(){
+    sState('stale', 'Connecting...');
+    ensureAuth().then(function(user){
+      S.uid = user.uid; S.code = newCode();
+      S.ref = db.ref(NODE + S.code);
+      /* tab bondho / net chole gele server nijei "off" mark korbe */
+      S.ref.onDisconnect().update({off:true});
+      $('sIntro').classList.add('hide'); $('sLive').classList.remove('hide');
+      $('myCode').textContent = S.code; sState('live', 'Sharing live');
+      S.watch = navigator.geolocation.watchPosition(onPos, function(err){
+        sErr(err.code === 1 ? 'Location permission was turned off.' : 'Waiting for GPS signal...');
+      }, {enableHighAccuracy:true, maximumAge:2000, timeout:25000});
+      try{ if(navigator.wakeLock){ navigator.wakeLock.request('screen').then(function(w){ S.wake = w; }, function(){}); } }catch(e){}
+    }).catch(function(e){
+      $('startBtn').disabled = false; sState('off', 'Not sharing');
+      sErr('Firebase e connect hoy nai. Anonymous sign-in ON ache kina check koro. (' + (e && e.code ? e.code : 'error') + ')');
+    });
+  }
+  function num(v){ return (typeof v === 'number' && isFinite(v)) ? v : null; }
+  function onPos(p){
+    sErr('');
+    var c = p.coords, d = {lat:c.latitude, lng:c.longitude, acc:num(c.accuracy), spd:num(c.speed), hdg:num(c.heading)};
+    $('sLat').textContent = d.lat.toFixed(6); $('sLng').textContent = d.lng.toFixed(6);
+    $('sAcc').textContent = Math.round(d.acc || 0) + ' m';
+    $('sSpd').textContent = d.spd != null ? (d.spd * 3.6).toFixed(0) + ' km/h' : '-';
+    S.last = d; publish(false);
+  }
+  function publish(force){
+    if(!S.ref || !S.last) return;
+    var now = Date.now(); if(!force && now - S.lastPub < 2000) return;
+    S.lastPub = now;
+    var d = {owner:S.uid, lat:S.last.lat, lng:S.last.lng, ts:firebase.database.ServerValue.TIMESTAMP};
+    if(S.last.acc != null) d.acc = S.last.acc;
+    if(S.last.spd != null) d.spd = S.last.spd;
+    if(S.last.hdg != null) d.hdg = S.last.hdg;
+    S.ref.set(d).then(function(){
+      $('sSent').textContent = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+    }, function(){ sErr('Server e location pathano jachche na. Internet / Firebase rules check koro.'); });
+  }
+  setInterval(function(){ if(S.ref && S.last) publish(true); }, 10000);   /* heartbeat */
+  function stopShare(){
+    if(S.watch != null){ navigator.geolocation.clearWatch(S.watch); S.watch = null; }
+    try{ if(S.wake) S.wake.release(); }catch(e){} S.wake = null;
+    if(S.ref){
+      var r = S.ref; S.ref = null;
+      r.onDisconnect().cancel();
+      r.remove();   /* code database theke muche jabe */
+    }
+    S.last = null; S.code = '';
+    $('sLive').classList.add('hide'); $('sIntro').classList.remove('hide'); $('startBtn').disabled = false;
+    sState('off', 'Not sharing');
+  }
+  $('startBtn').onclick = startShare;
+  $('stopBtn').onclick = stopShare;
+  $('copyCode').onclick = function(){ copy(S.code, this); };
+  $('copyLink').onclick = function(){ copy(location.origin + location.pathname + '?track=' + S.code, this); };
+
+  /* ---------------- TRACK ---------------- */
+  var T = {ref:null, handler:null, code:'', last:null, map:null, marker:null, circle:null, tick:null, first:true, timer:null, seen:false};
+  function tErr(m){ var e = $('tErr'); e.textContent = m || ''; e.classList.toggle('hide', !m); }
+  function tState(cls, text){ $('tPill').className = 'pill ' + cls; $('tState').textContent = text; }
+  function startTrack(code){
+    code = cleanCode(code);
+    if(code.length < 6){ var h = $('homeErr'); h.textContent = 'Please enter the full code.'; h.classList.remove('hide'); return; }
+    if(!configured){ var h2 = $('homeErr'); h2.textContent = 'Firebase config ba SDK load hoyni. firebaseConfig check koro.'; h2.classList.remove('hide'); return; }
+    $('homeErr').classList.add('hide');
+    stopTrack(); T.code = code; T.first = true; T.last = null; T.seen = false;
+    show('track'); tErr(''); tState('stale', 'Connecting...');
+    ['tLat','tLng','tAcc','tSpd','tAge'].forEach(function(i){ $(i).textContent = '-'; });
+    T.ref = db.ref(NODE + code);
+    T.handler = T.ref.on('value', function(snap){
+      var d = snap.val();
+      tErr('');
+      if(!d){
+        T.last = null;
+        tState('off', T.seen ? 'Sharing stopped' : 'No one is sharing with this code');
+        return;
+      }
+      T.seen = true; onData(d);
+    }, function(){ tState('off', 'Offline'); tErr('Data read kora jachche na. Firebase rules / internet check koro.'); });
+    clearInterval(T.tick); T.tick = setInterval(refreshAge, 1000);
+  }
+  function onData(d){
+    if(d.off){ tState('off', 'Sharing stopped'); }
+    if(typeof d.lat !== 'number' || typeof d.lng !== 'number') return;
+    T.last = d;
+    $('tLat').textContent = d.lat.toFixed(6); $('tLng').textContent = d.lng.toFixed(6);
+    $('tAcc').textContent = d.acc != null ? Math.round(d.acc) + ' m' : '-';
+    $('tSpd').textContent = d.spd != null ? (d.spd * 3.6).toFixed(0) + ' km/h' : '-';
+    $('gmap').href = 'https://www.google.com/maps?q=' + d.lat + ',' + d.lng;
+    drawMap(d); refreshAge();
+  }
+  function refreshAge(){
+    if(!T.last) return;
+    var s = Math.max(0, Math.round((nowSrv() - T.last.ts) / 1000));
+    $('tAge').textContent = s < 60 ? s + 's ago' : Math.round(s / 60) + ' min ago';
+    if(T.last.off){ tState('off', 'Sharing stopped'); return; }
+    if(s <= 25) tState('live', 'Live'); else tState('stale', 'Last seen ' + (s < 60 ? s + 's' : Math.round(s / 60) + ' min') + ' ago');
+  }
+  function drawMap(d){
+    if(typeof L === 'undefined') return;
+    var ll = [d.lat, d.lng];
+    if(!T.map){
+      T.map = L.map('map', {zoomControl:true}).setView(ll, 17);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'&copy; OpenStreetMap'}).addTo(T.map);
+      T.marker = L.circleMarker(ll, {radius:9, color:'#fff', weight:3, fillColor:'#27d17f', fillOpacity:1}).addTo(T.map);
+      T.circle = L.circle(ll, {radius:d.acc || 20, color:'#27d17f', weight:1, fillOpacity:.12}).addTo(T.map);
+    } else {
+      T.marker.setLatLng(ll); T.circle.setLatLng(ll); T.circle.setRadius(d.acc || 20);
+      if(T.first){ T.map.setView(ll, 17); } else { T.map.panTo(ll, {animate:true}); }
+    }
+    T.first = false;
+    setTimeout(function(){ T.map.invalidateSize(); }, 50);
+  }
+  function stopTrack(){
+    clearInterval(T.tick);
+    if(T.ref && T.handler){ try{ T.ref.off('value', T.handler); }catch(e){} }
+    T.ref = null; T.handler = null;
+    if(T.map){ T.map.remove(); T.map = null; }
+  }
+  $('goTrack').onclick = function(){ startTrack($('codeIn').value); };
+  $('codeIn').addEventListener('keydown', function(e){ if(e.key === 'Enter') startTrack(this.value); });
+  $('copyCoords').onclick = function(){ if(T.last) copy(T.last.lat.toFixed(6) + ', ' + T.last.lng.toFixed(6), this); };
+
+  /* ---------------- navigation ---------------- */
+  $('goShare').onclick = function(){ show('share'); };
+  function back(e){ e.preventDefault(); stopTrack(); show('home'); }
+  $('backS').onclick = function(e){ if(S.ref && !confirm('Sharing is on. Go back without stopping?')){ e.preventDefault(); return; } back(e); };
+  $('backT').onclick = back;
+  var q = new URLSearchParams(location.search).get('track');
+  if(q){ $('codeIn').value = cleanCode(q); startTrack(q); }
+})();
+</script>
+</body>
+</html>
